@@ -83,6 +83,9 @@ export default function App() {
   const [adminOrders, setAdminOrders] = useState([]);
   const [adminPayments, setAdminPayments] = useState([]);
   const [adminBusy, setAdminBusy] = useState(false);
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryFilter, setInventoryFilter] = useState('all');
+  const [inventorySort, setInventorySort] = useState('level-asc');
 
   const inventory = useMemo(() => {
     const map = new Map((profile?.inventory || []).map((item) => [item.gift_id, item.quantity]));
@@ -90,6 +93,26 @@ export default function App() {
   }, [profile]);
   const giftMap = useMemo(() => new Map(catalog.gifts.map((gift) => [gift.id, gift])), [catalog.gifts]);
   const totalItems = useMemo(() => [...inventory.values()].reduce((sum, quantity) => sum + quantity, 0), [inventory]);
+
+  const inventoryItems = useMemo(() => {
+    let items = catalog.gifts.filter((gift) => (inventory.get(gift.id) || 0) > 0);
+    const query = inventorySearch.trim().toLocaleLowerCase('ru-RU');
+
+    if (query) {
+      items = items.filter((gift) =>
+        `${gift.name} ${gift.id}`.toLocaleLowerCase('ru-RU').includes(query)
+      );
+    }
+    if (inventoryFilter === 'basic') items = items.filter((gift) => gift.tier <= 3);
+    if (inventoryFilter === 'high') items = items.filter((gift) => gift.tier >= 4);
+
+    items.sort((a, b) => {
+      if (inventorySort === 'level-desc') return b.tier - a.tier;
+      if (inventorySort === 'quantity') return (inventory.get(b.id) || 0) - (inventory.get(a.id) || 0);
+      return a.tier - b.tier;
+    });
+    return items;
+  }, [catalog.gifts, inventory, inventorySearch, inventoryFilter, inventorySort]);
   const nextLevelXp = ((profile?.user?.level || 1) * 150);
   const progressXp = (profile?.user?.xp || 0) % 150;
 
@@ -350,7 +373,7 @@ export default function App() {
   const navItems = [
     { id: 'home', label: 'Главная', icon: LayoutDashboard },
     { id: 'games', label: 'Игры', icon: Swords },
-    { id: 'collection', label: 'Коллекция', icon: Gift },
+    { id: 'collection', label: 'Инвентарь', icon: Gift },
     { id: 'shop', label: 'Магазин', icon: ShoppingBag },
     { id: 'activity', label: 'LIVE', icon: Activity },
     { id: 'profile', label: 'Профиль', icon: UserRound },
@@ -442,9 +465,111 @@ export default function App() {
     <><SectionHeading eyebrow="ИГРОВОЙ ЦЕНТР" title="Выбери свой режим" action={<span className="safe-chip"><ShieldCheck size={14} /> Без ставок и лутбоксов</span>} /><div className="mode-grid games-mode-grid">{Object.entries(modeInfo).map(([id, mode]) => <button className={`mode-card ${mode.color} ${activeMode === id ? 'selected' : ''}`} key={id} onClick={() => setActiveMode(id)}><div className="mode-icon"><mode.icon size={21} /></div><span className="mode-subtitle">{mode.subtitle}</span><strong>{mode.title}</strong><p>{mode.description}</p><span className="mode-arrow">{activeMode === id ? <Check size={17} /> : <ArrowRight size={16} />}</span></button>)}</div>{activeMode && <section className="section-block active-game-block"><div className="section-heading"><div><span className="eyebrow">АКТИВНЫЙ РЕЖИМ</span><h2>{modeInfo[activeMode].title}</h2></div><button className="text-button" onClick={() => setActiveMode(null)}><X size={15} /> Закрыть</button></div>{activeMode === 'upgrade' ? renderUpgradePanel() : activeMode === 'merge' ? renderMergePanel() : activeMode === 'memory' ? renderMemoryPanel() : renderQuizPanel()}</section>}</>
   );
 
-  const renderCollection = () => (
-    <><SectionHeading eyebrow="ТВОЙ ИНВЕНТАРЬ" title="Коллекция подарков" action={<span className="collection-total">{totalItems} предметов</span>} /><div className="collection-banner"><div><span className="eyebrow">ПЕРВАЯ КОЛЛЕКЦИЯ</span><h3>{inventory.size} из 11 видов собрано</h3><p>Каждый подарок имеет фиксированный уровень и понятную ценность.</p></div><div className="collection-ring"><strong>{Math.round(inventory.size / 11 * 100)}%</strong><span>собрано</span></div></div><div className="collection-grid">{catalog.gifts.map((gift) => <div className={`collection-card ${(inventory.get(gift.id) || 0) ? 'owned' : 'not-owned'}`} key={gift.id} style={{ '--gift-color': gift.color }}><div className="collection-card-top"><span className="tier-badge">LVL {gift.tier}</span>{(inventory.get(gift.id) || 0) > 0 ? <span className="owned-badge"><Check size={12} /> Есть</span> : <LockKeyhole size={15} className="locked-icon" />}</div><div className="collection-emoji">{gift.emoji}</div><h3>{gift.name}</h3><p>{gift.description}</p><div className="collection-card-bottom"><span>Уровень {gift.tier}</span><strong>×{inventory.get(gift.id) || 0}</strong></div></div>)}</div><div className="note-line"><InfoDot /> В первой версии ровно 11 видов обычных подарков. NFT и внешняя передача предметов не предусмотрены.</div></>
+  const renderInventory = () => (
+    <>
+      <SectionHeading
+        eyebrow="ПРЕДМЕТЫ АККАУНТА"
+        title="Инвентарь"
+        action={<span className="collection-total">{totalItems} предметов</span>}
+      />
+      <div className="inventory-overview">
+        <div className="inventory-overview-main">
+          <span className="eyebrow">ВСЕ ПРЕДМЕТЫ</span>
+          <strong>{totalItems}</strong>
+          <p>Подарки, которые действительно есть на твоём аккаунте.</p>
+        </div>
+        <div className="inventory-overview-stat">
+          <strong>{inventory.size}</strong>
+          <span>видов предметов</span>
+        </div>
+        <div className="inventory-overview-stat">
+          <strong>{profile.user.level}</strong>
+          <span>уровень аккаунта</span>
+        </div>
+      </div>
+
+      <div className="inventory-toolbar">
+        <label className="inventory-search">
+          <Search size={16} />
+          <input
+            value={inventorySearch}
+            onChange={(event) => setInventorySearch(event.target.value)}
+            placeholder="Найти подарок..."
+          />
+          {inventorySearch && (
+            <button type="button" onClick={() => setInventorySearch('')} aria-label="Очистить">
+              <X size={14} />
+            </button>
+          )}
+        </label>
+        <select className="dark-select inventory-select" value={inventoryFilter} onChange={(event) => setInventoryFilter(event.target.value)}>
+          <option value="all">Все уровни</option>
+          <option value="basic">Уровни 1–3</option>
+          <option value="high">Уровни 4+</option>
+        </select>
+        <select className="dark-select inventory-select" value={inventorySort} onChange={(event) => setInventorySort(event.target.value)}>
+          <option value="level-asc">Сначала низкий уровень</option>
+          <option value="level-desc">Сначала высокий уровень</option>
+          <option value="quantity">По количеству</option>
+        </select>
+      </div>
+
+      {inventoryItems.length ? (
+        <div className="inventory-grid">
+          {inventoryItems.map((gift) => {
+            const quantity = inventory.get(gift.id) || 0;
+            return (
+              <article className="inventory-item" key={gift.id} style={{ '--gift-color': gift.color }}>
+                <div className="inventory-item-top">
+                  <span className="tier-badge">УРОВЕНЬ {gift.tier}</span>
+                  <span className="inventory-quantity">×{quantity}</span>
+                </div>
+                <div className="inventory-item-art"><span>{gift.emoji}</span></div>
+                <div className="inventory-item-copy">
+                  <h3>{gift.name}</h3>
+                  <p>{gift.description}</p>
+                </div>
+                <div className="inventory-item-bottom">
+                  <span>В наличии</span>
+                  {gift.tier < catalog.gifts.length ? (
+                    <button
+                      type="button"
+                      className="inventory-upgrade-button"
+                      onClick={() => {
+                        setSelectedGift(gift.id);
+                        setActiveMode('upgrade');
+                        setScreen('games');
+                      }}
+                    >
+                      К улучшению <ArrowRight size={13} />
+                    </button>
+                  ) : <strong>Макс. уровень</strong>}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="inventory-empty">
+          <div className="inventory-empty-icon"><Gift size={25} /></div>
+          <h3>{totalItems ? 'Ничего не найдено' : 'Инвентарь пока пуст'}</h3>
+          <p>{totalItems ? 'Попробуй изменить поиск или фильтр.' : 'Полученные подарки появятся здесь.'}</p>
+          {totalItems === 0 && (
+            <button className="primary-button" onClick={() => setScreen('shop')}>
+              Открыть магазин <ArrowRight size={15} />
+            </button>
+          )}
+          {totalItems > 0 && (
+            <button className="text-button" onClick={() => {
+              setInventorySearch('');
+              setInventoryFilter('all');
+            }}>Сбросить фильтры</button>
+          )}
+        </div>
+      )}
+    </>
   );
+
 
   const renderShop = () => (
     <><SectionHeading eyebrow="МАГАЗИН" title="Фиксированные наборы" action={<span className="stars-chip"><Star size={14} fill="currentColor" /> Telegram Stars</span>} /><div className="shop-intro"><div className="shop-icon"><ShoppingBag size={22} /></div><div><strong>Никаких сюрпризов в составе</strong><p>Каждый набор содержит заранее указанные предметы. Оплата — только через настоящий счёт Telegram Stars (XTR).</p></div></div><div className="shop-grid">{catalog.products.map((product) => <div className={`product-card ${product.accent}`} key={product.id}><div className="product-glow" /><div className="product-top"><span className="product-label">НАБОР</span><div className="product-symbol"><Gift size={20} /></div></div><h3>{product.title}</h3><p>{product.description}</p><div className="product-grants">{product.grants.map((grant) => { const gift = giftMap.get(grant.giftId); return <div className="grant-item" key={grant.giftId}><span>{gift?.emoji}</span><strong>{gift?.name}</strong><small>×{grant.quantity}</small></div>; })}</div><div className="product-bottom"><div className="star-price"><Star size={17} fill="currentColor" /><strong>{product.amount}</strong><span>Stars</span></div><button className="buy-button" disabled={busy || !tg?.initData || !tg?.openInvoice} onClick={() => purchase(product)}>{!tg?.initData ? 'Только в Telegram' : 'Купить'} <ArrowRight size={15} /></button></div></div>)}</div><div className="payment-notice"><ShieldCheck size={18} /><div><strong>Подтверждённая оплата</strong><p>Предметы выдаются только после серверного получения успешного платежа от Telegram. Кнопка оплаты и предварительная проверка не считаются оплатой. Повторные уведомления не дублируют выдачу.</p><p className="purchase-reminder">Stars имеют реальную стоимость. Покупай только с разрешения родителя или опекуна и не трать больше, чем планировал.</p></div></div><section className="section-block"><SectionHeading eyebrow="ИСТОРИЯ" title="Твои заказы" /><div className="order-list">{(profile.orders || []).length ? profile.orders.map((order) => <div className="order-row" key={order.id}><div className="order-icon"><Gift size={16} /></div><div className="order-copy"><strong>{catalog.products.find((product) => product.id === order.product_id)?.title || order.product_id}</strong><small>{dateTime(order.created_at)} · {order.id.slice(0, 8)}</small></div><span className="order-amount"><Star size={13} /> {order.amount_stars}</span><span className={`status-pill ${order.status}`}>{orderStatusLabel(order.status)}</span></div>) : <div className="empty-state"><ShoppingBag size={20} /> Здесь появятся подтверждённые заказы.</div>}</div></section></>
@@ -471,7 +596,7 @@ export default function App() {
         <div className="page-content">
           {screen === 'home' && renderHome()}
           {screen === 'games' && renderGames()}
-          {screen === 'collection' && renderCollection()}
+          {screen === 'collection' && renderInventory()}
           {screen === 'shop' && renderShop()}
           {screen === 'activity' && renderActivity()}
           {screen === 'profile' && renderProfile()}
