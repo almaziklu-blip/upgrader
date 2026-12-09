@@ -25,10 +25,10 @@ const money = (value) => new Intl.NumberFormat('ru-RU').format(value || 0);
 const dateTime = (value) => new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const orderStatusLabel = (status) => ({ paid: 'Оплачен', refunded: 'Возврат', refunding: 'Возврат…', failed: 'Ошибка', rejected: 'Отклонён', accepted: 'Принят', pending: 'Ожидает' }[status] || status);
 const modeInfo = {
-  upgrade: { title: 'Upgrade', subtitle: 'Гарантированное улучшение', icon: Zap, color: 'amber', description: 'Потрать монеты и подними подарок на следующий уровень. Результат всегда известен заранее.' },
-  merge: { title: 'Merge', subtitle: 'Объединение коллекции', icon: Layers3, color: 'violet', description: 'Объедини три одинаковых подарка в один следующего уровня.' },
-  memory: { title: 'Memory', subtitle: 'Тренировка памяти', icon: Grid2X2, color: 'cyan', description: 'Найди шесть пар карточек и получи игровую награду.' },
-  quiz: { title: 'Quiz', subtitle: 'Пять вопросов', icon: BookOpen, color: 'pink', description: 'Ответь на вопросы и получи монеты за правильные ответы.' },
+  wheel: { title: 'Upgrade Wheel', subtitle: 'Проверь реакцию', icon: Zap, color: 'amber', description: 'Останови колесо точно в зелёной зоне.' },
+  rocket: { title: 'Rocket', subtitle: 'Путь к орбите', icon: Activity, color: 'violet', description: 'Пройди десять этапов запуска ракеты.' },
+  mines: { title: 'Mines', subtitle: 'Найди безопасные клетки', icon: Grid2X2, color: 'cyan', description: 'Открой шесть безопасных клеток на поле.' },
+  chicken: { title: 'Chicken Road', subtitle: 'Переходи дорогу', icon: ArrowRight, color: 'pink', description: 'Выбирай полосу и пройди весь маршрут.' },
 };
 
 function GiftTile({ gift, quantity, compact = false }) {
@@ -68,6 +68,16 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [activeMode, setActiveMode] = useState(null);
   const [selectedGift, setSelectedGift] = useState('spark');
+  const [wheelRunning, setWheelRunning] = useState(false);
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const [wheelResult, setWheelResult] = useState('');
+  const [rocketProgress, setRocketProgress] = useState(0);
+  const [mineCount, setMineCount] = useState(6);
+  const [minesRevealed, setMinesRevealed] = useState([]);
+  const [mineOver, setMineOver] = useState(false);
+  const [chickenStep, setChickenStep] = useState(0);
+  const [chickenStatus, setChickenStatus] = useState('ready');
+
   const [memory, setMemory] = useState(null);
   const [memoryRevealed, setMemoryRevealed] = useState({});
   const [memoryMatched, setMemoryMatched] = useState([]);
@@ -86,6 +96,14 @@ export default function App() {
   const [inventorySearch, setInventorySearch] = useState('');
   const [inventoryFilter, setInventoryFilter] = useState('all');
   const [inventorySort, setInventorySort] = useState('level-asc');
+
+  useEffect(() => {
+    if (!wheelRunning) return undefined;
+    const timer = window.setInterval(() => {
+      setWheelAngle((angle) => (angle + 6) % 360);
+    }, 25);
+    return () => window.clearInterval(timer);
+  }, [wheelRunning]);
 
   const inventory = useMemo(() => {
     const map = new Map((profile?.inventory || []).map((item) => [item.gift_id, item.quantity]));
@@ -461,8 +479,109 @@ export default function App() {
     <div className="game-workspace"><div className="game-workspace-head"><div><span className="eyebrow">ЗНАНИЯ = ОПЫТ</span><h3>Викторина UPGRADER</h3><p>Пять вопросов из разных областей. За правильные ответы начисляются монеты и XP.</p></div><div className="guaranteed"><CircleHelp size={16} /> 5 вопросов</div></div>{!quiz ? <div className="game-start-card quiz-start"><div className="quiz-orbit"><BookOpen size={31} /></div><h4>Готов к викторине?</h4><p>Каждый ответ проверяется сервером. За неверный ответ штрафов нет.</p><button className="primary-button" onClick={startQuiz}>Начать викторину <ArrowRight size={16} /></button></div> : quizFeedback?.completed ? <div className="quiz-result"><div className="result-medal"><Trophy size={30} /></div><span className="eyebrow">РАУНД ЗАВЕРШЁН</span><h3>{quizFeedback.score} из {quizFeedback.total}</h3><p>Получено {quizFeedback.reward.coins} монет и {quizFeedback.reward.xp} XP.</p><button className="primary-button" onClick={startQuiz}>Сыграть ещё <RefreshCw size={16} /></button></div> : quizFeedback ? <div className="quiz-question"><div className="quiz-step">ВОПРОС {quizFeedback.index} / {quizFeedback.total}</div><div className={`answer-feedback ${quizFeedback.correct ? 'correct' : 'incorrect'}`}><strong>{quizFeedback.correct ? 'Верно!' : 'Не совсем.'}</strong><span>{quizFeedback.explanation}</span></div><button className="primary-button" onClick={() => { setQuiz({ ...quiz, question: quizNext, step: (quiz.step || 1) + 1 }); setQuizFeedback(null); setQuizNext(null); }}>Следующий вопрос <ArrowRight size={16} /></button></div> : <div className="quiz-question"><div className="quiz-step">ВОПРОС {quiz.step || 1} / 5</div><h4>{quiz.question.question}</h4><div className="quiz-options">{quiz.question.options.map((option, index) => <button key={index} disabled={quizBusy} onClick={() => answerQuiz(index)}><span>{String.fromCharCode(65 + index)}</span>{option}<ChevronRight size={15} /></button>)}</div></div>}</div>
   );
 
+  const renderChallengePanel = () => {
+    if (activeMode === 'wheel') {
+      const stopWheel = () => {
+        if (!wheelRunning) {
+          setWheelAngle(0);
+          setWheelResult('');
+          setWheelRunning(true);
+          return;
+        }
+        setWheelRunning(false);
+        const pointer = (360 - wheelAngle + 360) % 360;
+        setWheelResult(pointer >= 35 && pointer <= 105
+          ? 'Отличная реакция! Ты попал в зелёную зону.'
+          : 'Почти! Попробуй остановить колесо в зелёной зоне.');
+      };
+      return <div className="game-workspace">
+        <div className="game-workspace-head"><div><span className="eyebrow">ИСПЫТАНИЕ НА РЕАКЦИЮ</span><h3>Поймай зелёный сектор</h3><p>Запусти колесо и останови его, когда зелёная зона окажется у указателя.</p></div></div>
+        <div style={{display:'grid',placeItems:'center',padding:'24px'}}>
+          <div style={{position:'relative',width:230,height:230,borderRadius:'50%',background:'conic-gradient(#35c98b 0deg 70deg,#d94c68 70deg 180deg,#7c65dc 180deg 270deg,#d94c68 270deg 360deg)',border:'7px solid #ffffff22',transform:`rotate(${wheelAngle}deg)`,boxShadow:'0 0 35px #7c65dc55'}}>
+            <div style={{position:'absolute',inset: '35%',borderRadius:'50%',background:'#151629',border:'4px solid #ffffff33'}} />
+          </div>
+          <div style={{position:'absolute',marginTop:-245,fontSize:30}}>▼</div>
+        </div>
+        <button className="primary-button" onClick={stopWheel}>{wheelRunning ? 'Остановить колесо' : 'Запустить колесо'}</button>
+        {wheelResult && <p className="helper-note">{wheelResult}</p>}
+      </div>;
+    }
+
+    if (activeMode === 'rocket') {
+      return <div className="game-workspace">
+        <div className="game-workspace-head"><div><span className="eyebrow">МИССИЯ: ОРБИТА</span><h3>Запуск ракеты</h3><p>Нажимай кнопку, чтобы пройти десять этапов запуска.</p></div><div className="guaranteed">🚀 {rocketProgress}%</div></div>
+        <div style={{fontSize:72,textAlign:'center',padding:24,transform:`translateY(${-rocketProgress/5}px)`}}>🚀</div>
+        <div className="progress-track"><div className="progress-fill" style={{width:`${rocketProgress}%`}} /></div>
+        <p className="helper-note" style={{textAlign:'center'}}>{rocketProgress >= 100 ? 'Миссия выполнена! Ракета достигла орбиты.' : `Пройдено этапов: ${rocketProgress/10} из 10`}</p>
+        <button className="primary-button" disabled={rocketProgress >= 100} onClick={() => setRocketProgress((value) => Math.min(100, value + 10))}>{rocketProgress >= 100 ? 'Миссия завершена' : 'Следующий этап запуска'}</button>
+        <button className="text-button" onClick={() => setRocketProgress(0)}>Начать заново</button>
+      </div>;
+    }
+
+    if (activeMode === 'mines') {
+      const minePositions = [1,5,9,13,17,21,3,7,11,15,19,23,0,4,8,12,16,20].slice(0, mineCount);
+      const target = Math.min(6, 24 - mineCount);
+      const completed = minesRevealed.length >= target;
+      const reveal = (index) => {
+        if (mineOver || completed || minesRevealed.includes(index)) return;
+        if (minePositions.includes(index)) {
+          setMineOver(true);
+          return;
+        }
+        setMinesRevealed((previous) => [...previous, index]);
+      };
+      return <div className="game-workspace">
+        <div className="game-workspace-head"><div><span className="eyebrow">ЛОГИЧЕСКОЕ ИСПЫТАНИЕ</span><h3>Найди безопасные клетки</h3><p>Открой {target} безопасных клеток. Попадание на мину завершает раунд.</p></div></div>
+        <label className="field-label">Количество мин</label>
+        <select className="dark-select" value={mineCount} onChange={(e) => {setMineCount(Number(e.target.value));setMinesRevealed([]);setMineOver(false);}}>
+          {[3,6,9,12,18].map((n) => <option key={n} value={n}>{n} мин</option>)}
+        </select>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:8,margin:'18px 0'}}>
+          {Array.from({length:24},(_,i) => <button key={i} className="memory-card" style={{minHeight:48}} disabled={mineOver || completed || minesRevealed.includes(i)} onClick={() => reveal(i)}>{minesRevealed.includes(i) ? '💎' : mineOver && minePositions.includes(i) ? '💣' : '✦'}</button>)}
+        </div>
+        <p className="helper-note">{mineOver ? 'Мина найдена. Раунд завершён.' : completed ? 'Отлично! Все нужные безопасные клетки открыты.' : `Безопасных клеток: ${minesRevealed.length}/${target}`}</p>
+        <button className="primary-button" onClick={() => {setMinesRevealed([]);setMineOver(false);}}>Новая попытка</button>
+      </div>;
+    }
+
+    if (activeMode === 'chicken') {
+      const hazards = [{step:3,lane:'left'},{step:6,lane:'right'},{step:9,lane:'left'}];
+      const move = (lane) => {
+        if (chickenStatus === 'failed' || chickenStatus === 'completed') return;
+        const next = chickenStep + 1;
+        setChickenStep(next);
+        if (hazards.some((h) => h.step === next && h.lane === lane)) setChickenStatus('failed');
+        else if (next >= 10) setChickenStatus('completed');
+        else setChickenStatus('playing');
+      };
+      return <div className="game-workspace">
+        <div className="game-workspace-head"><div><span className="eyebrow">МАРШРУТ ИЗ 10 ШАГОВ</span><h3>Перейди дорогу</h3><p>На каждом шаге выбирай левую или правую полосу. Не попади на препятствие.</p></div><div className="guaranteed">🐔 {chickenStep}/10</div></div>
+        <div style={{display:'flex',justifyContent:'center',gap:12,fontSize:34,padding:22}}>🐔 <span>🛣️</span> 🚗</div>
+        <div className="progress-track"><div className="progress-fill" style={{width:`${chickenStep*10}%`}} /></div>
+        {chickenStatus === 'failed' ? <p className="helper-note">На этом маршруте встретилось препятствие. Попробуй ещё раз.</p> : chickenStatus === 'completed' ? <p className="helper-note">Маршрут пройден! Отличная работа.</p> : <p className="helper-note">Выбери полосу для следующего шага.</p>}
+        <div className="game-action-row">
+          <button className="primary-button" disabled={['failed','completed'].includes(chickenStatus)} onClick={() => move('left')}>← Левая полоса</button>
+          <button className="primary-button" disabled={['failed','completed'].includes(chickenStatus)} onClick={() => move('right')}>Правая полоса →</button>
+        </div>
+        <button className="text-button" onClick={() => {setChickenStep(0);setChickenStatus('ready');}}>Начать заново</button>
+      </div>;
+    }
+    return null;
+  };
+
   const renderGames = () => (
-    <><SectionHeading eyebrow="ИГРОВОЙ ЦЕНТР" title="Выбери свой режим" action={<span className="safe-chip"><ShieldCheck size={14} /> Без ставок и лутбоксов</span>} /><div className="mode-grid games-mode-grid">{Object.entries(modeInfo).map(([id, mode]) => <button className={`mode-card ${mode.color} ${activeMode === id ? 'selected' : ''}`} key={id} onClick={() => setActiveMode(id)}><div className="mode-icon"><mode.icon size={21} /></div><span className="mode-subtitle">{mode.subtitle}</span><strong>{mode.title}</strong><p>{mode.description}</p><span className="mode-arrow">{activeMode === id ? <Check size={17} /> : <ArrowRight size={16} />}</span></button>)}</div>{activeMode && <section className="section-block active-game-block"><div className="section-heading"><div><span className="eyebrow">АКТИВНЫЙ РЕЖИМ</span><h2>{modeInfo[activeMode].title}</h2></div><button className="text-button" onClick={() => setActiveMode(null)}><X size={15} /> Закрыть</button></div>{activeMode === 'upgrade' ? renderUpgradePanel() : activeMode === 'merge' ? renderMergePanel() : activeMode === 'memory' ? renderMemoryPanel() : renderQuizPanel()}</section>}</>
+    <>
+      <SectionHeading eyebrow="ИГРОВОЙ ЦЕНТР" title="Выбери свой режим" />
+      <div className="mode-grid games-mode-grid">
+        {Object.entries(modeInfo).map(([id, mode]) => <button className={`mode-card ${mode.color} ${activeMode === id ? 'selected' : ''}`} key={id} onClick={() => setActiveMode(id)}>
+          <div className="mode-icon"><mode.icon size={21} /></div><span className="mode-subtitle">{mode.subtitle}</span><strong>{mode.title}</strong><p>{mode.description}</p><span className="mode-arrow">{activeMode === id ? <Check size={17} /> : <ArrowRight size={16} />}</span>
+        </button>)}
+      </div>
+      {activeMode && <section className="section-block active-game-block">
+        <div className="section-heading"><div><span className="eyebrow">АКТИВНОЕ ИСПЫТАНИЕ</span><h2>{modeInfo[activeMode].title}</h2></div><button className="text-button" onClick={() => {setActiveMode(null);setWheelRunning(false);}}> <X size={15} /> Закрыть</button></div>
+        {renderChallengePanel()}
+      </section>}
+    </>
   );
 
   const renderInventory = () => (
