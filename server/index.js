@@ -6,8 +6,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { Server as SocketServer } from 'socket.io';
-import telegrafPkg from 'telegraf';
-const { webhookCallback } = telegrafPkg;
+
 import { initializeDatabase, pool } from './db.js';
 import { resolveIdentity } from './auth.js';
 import { createBot, markWebhook, clearWebhookForPolling } from './bot.js';
@@ -58,7 +57,7 @@ if (process.env.BOT_TOKEN) {
     const publicUrl = process.env.RENDER_EXTERNAL_URL || process.env.APP_URL;
     if (!publicUrl?.startsWith('https://')) throw new Error('Set RENDER_EXTERNAL_URL or APP_URL to the public HTTPS Render URL.');
     await markWebhook(bot, publicUrl, webhookSecret);
-    app.post('/telegram/webhook', webhookCallback(bot, 'express', { secretToken: webhookSecret }));
+    app.use(bot.webhookCallback('/telegram/webhook', { secretToken: webhookSecret }));
     console.log('Telegram webhook configured.');
   } else {
     await clearWebhookForPolling(bot);
